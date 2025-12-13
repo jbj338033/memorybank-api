@@ -18,8 +18,9 @@ class Note(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
 
-    # PencilKit 데이터
-    drawing_data: Mapped[str] = mapped_column(String(500), nullable=True)  # .pkdrawing 파일 경로
+    # PencilKit 데이터 및 PDF
+    drawing_data: Mapped[str] = mapped_column(Text, nullable=True)  # PencilKit 벡터 문자열
+    pdf_file: Mapped[str] = mapped_column(String(500), nullable=True)  # PDF 파일 경로
     thumbnail: Mapped[str] = mapped_column(String(500), nullable=True)     # .png 썸네일 경로
 
     # AI 분석 결과

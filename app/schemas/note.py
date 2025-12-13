@@ -34,10 +34,12 @@ class NoteCreateRequest(BaseModel):
     노트 생성 요청
 
     iOS PencilKit에서:
-    - drawing_data: canvasView.drawing.dataRepresentation().base64EncodedString()
+    - drawing_data: PencilKit 드로잉의 벡터 문자열
+    - pdf_file: Base64 인코딩된 PDF 파일
     - thumbnail: canvasView.drawing.image(from:scale:).pngData()?.base64EncodedString()
     """
-    drawing_data: str = Field(..., description="Base64 인코딩된 PKDrawing 데이터")
+    drawing_data: Optional[str] = Field(None, description="PencilKit 드로잉의 벡터 문자열")
+    pdf_file: Optional[str] = Field(None, description="Base64 인코딩된 PDF 파일")
     thumbnail: str = Field(..., description="Base64 인코딩된 PNG 썸네일")
 
 
@@ -47,7 +49,8 @@ class NoteUpdateRequest(BaseModel):
 
     변경된 필드만 전송
     """
-    drawing_data: Optional[str] = Field(None, description="Base64 인코딩된 PKDrawing 데이터")
+    drawing_data: Optional[str] = Field(None, description="PencilKit 드로잉의 벡터 문자열")
+    pdf_file: Optional[str] = Field(None, description="Base64 인코딩된 PDF 파일")
     thumbnail: Optional[str] = Field(None, description="Base64 인코딩된 PNG 썸네일")
 
 
@@ -58,7 +61,8 @@ class NoteUpdateRequest(BaseModel):
 class NoteResponse(BaseModel):
     """노트 상세 응답"""
     id: UUID
-    drawing_url: Optional[str] = Field(None, description="PKDrawing 데이터 다운로드 URL")
+    drawing_data: Optional[str] = Field(None, description="PencilKit 드로잉의 벡터 문자열")
+    pdf_url: Optional[str] = Field(None, description="PDF 파일 다운로드 URL")
     thumbnail_url: Optional[str] = Field(None, description="썸네일 이미지 URL")
     description: Optional[str] = None
     concepts: Optional[List[Any]] = None
@@ -85,7 +89,8 @@ class NoteListItem(BaseModel):
 class NoteCreateResponse(BaseModel):
     """노트 생성 응답"""
     id: UUID
-    drawing_url: Optional[str] = None
+    drawing_data: Optional[str] = None
+    pdf_url: Optional[str] = None
     thumbnail_url: Optional[str] = None
     description: Optional[str] = None
     concepts: Optional[List[Any]] = None

@@ -31,7 +31,8 @@ def _build_response(note: Note) -> dict:
     """Note 객체를 응답 딕셔너리로 변환"""
     return {
         "id": note.id,
-        "drawing_url": f"/notes/{note.id}/drawing" if note.drawing_data else None,
+        "drawing_data": note.drawing_data,
+        "pdf_url": f"/files/{note.pdf_file}" if note.pdf_file else None,
         "thumbnail_url": f"/files/{note.thumbnail}" if note.thumbnail else None,
         "description": note.description,
         "concepts": note.concepts,
@@ -68,10 +69,12 @@ async def create_note(
     logger.info(f"[NOTE:CREATE] 시작 - user_id: {current_user.id}")
 
     # 1. 파일 저장
-    drawing_path = await file_service.save_base64(
-        request.drawing_data, current_user.id, "drawing", ".pkdrawing"
-    )
-    logger.debug(f"[NOTE:CREATE] drawing 저장 완료: {drawing_path}")
+    pdf_path = None
+    if request.pdf_file:
+        pdf_path = await file_service.save_base64(
+            request.pdf_file, current_user.id, "pdf", ".pdf"
+        )
+        logger.debug(f"[NOTE:CREATE] PDF 저장 완료: {pdf_path}")
 
     thumbnail_path = await file_service.save_base64(
         request.thumbnail, current_user.id, "thumbnail", ".png"
@@ -87,7 +90,8 @@ async def create_note(
     # 3. PostgreSQL 저장
     note = Note(
         user_id=current_user.id,
-        drawing_data=drawing_path,
+        drawing_data=request.drawing_data,  # 벡터 문자열 저장
+        pdf_file=pdf_path,
         thumbnail=thumbnail_path,
         description=analysis.get("description"),
         concepts=analysis.get("concepts"),
@@ -178,20 +182,16 @@ async def get_note(
     return NoteResponse(**_build_response(note))
 
 
-@router.get("/{note_id}/drawing")
-async def get_drawing(
+@router.get("/{note_id}/pdf")
+async def get_pdf(
     note_id: UUID,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     """
-    PKDrawing 데이터 다운로드
-
-    iOS에서:
-    let drawing = try PKDrawing(data: responseData)
-    canvasView.drawing = drawing
+    PDF 파일 다운로드
     """
-    logger.info(f"[NOTE:DRAWING] note_id: {note_id}, user_id: {current_user.id}")
+    logger.info(f"[NOTE:PDF] note_id: {note_id}, user_id: {current_user.id}")
 
     result = await db.execute(
         select(Note)
@@ -202,17 +202,17 @@ async def get_drawing(
     if not note:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")
 
-    if not note.drawing_data:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Drawing data not found")
+    if not note.pdf_file:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF file not found")
 
-    drawing_bytes = await file_service.read_file(note.drawing_data)
+    pdf_bytes = await file_service.read_file(note.pdf_file)
 
-    logger.info(f"[NOTE:DRAWING] 반환 - size: {len(drawing_bytes)} bytes")
+    logger.info(f"[NOTE:PDF] 반환 - size: {len(pdf_bytes)} bytes")
     return Response(
-        content=drawing_bytes,
-        media_type="application/octet-stream",
+        content=pdf_bytes,
+        media_type="application/pdf",
         headers={
-            "Content-Disposition": f"attachment; filename={note_id}.pkdrawing"
+            "Content-Disposition": f"attachment; filename={note_id}.pdf"
         }
     )
 
@@ -249,16 +249,21 @@ async def update_note(
         logger.warning(f"[NOTE:UPDATE] 노트 없음 - note_id: {note_id}")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")
 
-    # Drawing 데이터 업데이트
+    # Drawing 데이터 업데이트 (벡터 문자열)
     if request.drawing_data:
-        if note.drawing_data:
-            await file_service.delete_file(note.drawing_data)
-
-        drawing_path = await file_service.save_base64(
-            request.drawing_data, current_user.id, "drawing", ".pkdrawing"
-        )
-        note.drawing_data = drawing_path
+        note.drawing_data = request.drawing_data
         logger.debug("[NOTE:UPDATE] drawing 업데이트 완료")
+
+    # PDF 파일 업데이트
+    if request.pdf_file:
+        if note.pdf_file:
+            await file_service.delete_file(note.pdf_file)
+
+        pdf_path = await file_service.save_base64(
+            request.pdf_file, current_user.id, "pdf", ".pdf"
+        )
+        note.pdf_file = pdf_path
+        logger.debug("[NOTE:UPDATE] PDF 업데이트 완료")
 
     # Thumbnail 업데이트 + AI 재분석
     if request.thumbnail:
@@ -348,8 +353,8 @@ async def delete_note(
     logger.debug("[NOTE:DELETE] Neo4j 삭제 완료")
 
     # 3. 파일 삭제
-    if note.drawing_data:
-        await file_service.delete_file(note.drawing_data)
+    if note.pdf_file:
+        await file_service.delete_file(note.pdf_file)
     if note.thumbnail:
         await file_service.delete_file(note.thumbnail)
     logger.debug("[NOTE:DELETE] 파일 삭제 완료")
